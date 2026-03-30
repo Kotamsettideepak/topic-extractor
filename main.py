@@ -8,6 +8,7 @@ from typing import Any
 
 from docling.document_converter import DocumentConverter
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
 from pypdf import PdfReader, PdfWriter
 
 app = FastAPI(title="topic-extractor", version="6.1.0")
@@ -349,6 +350,85 @@ def chunk_file(
     }
 
 
+def iter_chunk_events(
+    *,
+    file_name: str,
+    file_bytes: bytes,
+    title: str | None,
+    max_chars: int,
+    overlap_paragraphs: int,
+    pages_per_batch: int,
+    page_overlap: int,
+):
+    is_pdf = file_name.lower().endswith(".pdf")
+    if not is_pdf:
+        markdown = convert_bytes_to_markdown(file_bytes, Path(file_name).suffix or ".txt")
+        chunks, _ = build_chunks(markdown, file_name, max_chars, overlap_paragraphs)
+        for idx, chunk in enumerate(chunks, start=1):
+            chunk["index"] = idx
+            yield {"type": "chunk", "chunk": chunk}
+        yield {"type": "done", "total_chunks": len(chunks)}
+        return
+
+    windows = split_pdf_windows(file_bytes, pages_per_batch, page_overlap)
+    seen: set[str] = set()
+    running_title = ""
+    total = 0
+    window_stats: list[dict[str, Any]] = []
+    yield {
+        "type": "meta",
+        "title": title,
+        "file_name": file_name,
+        "chunking_strategy": "docling_section_paragraph",
+        "windowing": {
+            "pages_per_batch": pages_per_batch,
+            "page_overlap": page_overlap,
+            "total_windows": len(windows),
+        },
+    }
+
+    for idx, window in enumerate(windows, start=1):
+        window_chunks, running_title = chunk_window_with_fallback(
+            window,
+            file_name,
+            max_chars,
+            overlap_paragraphs,
+            running_title,
+        )
+        kept = 0
+        for chunk in window_chunks:
+            key = dedup_key(chunk["text"])
+            if key in seen:
+                continue
+            seen.add(key)
+            total += 1
+            kept += 1
+            chunk["index"] = total
+            chunk["page_number"] = window["start_page"]
+            chunk["page_range"] = f"{window['start_page']}-{window['end_page']}"
+            yield {"type": "chunk", "chunk": chunk}
+        window_stats.append(
+            {
+                "window": idx,
+                "start_page": window["start_page"],
+                "end_page": window["end_page"],
+                "chunks_after_dedup": kept,
+            }
+        )
+        yield {"type": "window", "windowing": window_stats, "total_chunks": total}
+
+    yield {
+        "type": "done",
+        "total_chunks": total,
+        "windowing": {
+            "pages_per_batch": pages_per_batch,
+            "page_overlap": page_overlap,
+            "total_windows": len(windows),
+            "windows": window_stats,
+        },
+    }
+
+
 @app.post("/extract/chunks")
 def extract_chunks(
     file: UploadFile = File(...),
@@ -374,6 +454,37 @@ def extract_chunks(
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/extract/chunks/stream")
+def extract_chunks_stream(
+    file: UploadFile = File(...),
+    title: str | None = Form(default=None),
+    max_chars: int = Form(default=1200),
+    overlap_paragraphs: int = Form(default=1),
+    pages_per_batch: int = Form(default=5),
+    page_overlap: int = Form(default=1),
+):
+    file_bytes = file.file.read()
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="Empty file")
+
+    def gen():
+        try:
+            for event in iter_chunk_events(
+                file_name=file.filename,
+                file_bytes=file_bytes,
+                title=title,
+                max_chars=max_chars,
+                overlap_paragraphs=overlap_paragraphs,
+                pages_per_batch=pages_per_batch,
+                page_overlap=page_overlap,
+            ):
+                yield json.dumps(event, ensure_ascii=True) + "\n"
+        except Exception as exc:
+            yield json.dumps({"type": "error", "error": str(exc)}, ensure_ascii=True) + "\n"
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson")
 
 
 if __name__ == "__main__":

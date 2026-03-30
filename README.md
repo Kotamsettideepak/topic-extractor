@@ -1,56 +1,55 @@
 # topic-extractor
 
-Standalone extractor service for topic files.  
-This service calls Unstructured.io and returns chunks using `chunking_strategy=by_title`.
+Standalone Docling-based extractor for topic PDFs.
 
-## Setup
+## Install
 
-1. Set env in `.env`:
-   - `UNSTRUCTURED_API_KEY=<your-key>`
-   - `UNSTRUCTURED_API_URL=https://api.unstructuredapp.io/general/v0/general`
-
-2. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-## Local file-path mode (prints chunked data)
-
-Run from `topic-extractor` directory:
 ```bash
-python main.py --file-path "relative/or/absolute/path/to/file.pdf" --title "Your Topic"
+pip install -r requirements.txt
 ```
 
-This reads the file path from the same repo (or absolute path), sends it to Unstructured, and prints JSON chunk output in terminal.
+## Run Extractor Service (Any Port)
 
-Optional args:
-- `--max-characters` (default `1600`)
-- `--new-after-n-chars` (default `1400`)
-- `--overlap` (default `120`)
+Use any free port by changing `--port`:
 
-## API mode (optional)
+```bash
+uvicorn main:app --host 0.0.0.0 --port 8095 --reload
+```
 
-Run FastAPI:
-   ```bash
-   uvicorn main:app --host 0.0.0.0 --port 8095 --reload
-   ```
+Examples:
+
+```bash
+uvicorn main:app --host 0.0.0.0 --port 9000 --reload
+uvicorn main:app --host 0.0.0.0 --port 7070 --reload
+```
+
+If you change the port, set `TOPIC_EXTRACTOR_BASE_URL` in `rag-backend/.env` to match.
+
+## Local CLI Mode
+
+```bash
+python main.py --file-path "java.pdf" --title "java" --output-file "output.json"
+```
+
+Optional tuning:
+
+```bash
+python main.py --file-path "java.pdf" --title "java" --output-file "output.json" --max-chars 1200 --overlap-paragraphs 1 --pages-per-batch 5 --page-overlap 1
+```
 
 ## API
 
-### `GET /health`
-Returns service health.
-
 ### `POST /extract/chunks`
-Multipart form request:
-- `file` (required): topic file (PDF, DOCX, etc.)
-- `title` (optional): topic title to attach as metadata filename
-- `max_characters` (optional, default: `1600`)
-- `new_after_n_chars` (optional, default: `1400`)
-- `overlap` (optional, default: `120`)
+Multipart fields:
+- `file` (required)
+- `title` (optional)
+- `max_chars` (optional, default `1200`)
+- `overlap_paragraphs` (optional, default `1`)
+- `pages_per_batch` (optional, default `5`)
+- `page_overlap` (optional, default `1`)
 
-Response:
-- `title`
-- `file_name`
+Returns JSON with:
 - `chunking_strategy`
+- `windowing`
 - `total_chunks`
-- `chunks[]` with `text`, `type`, `page_number`, and metadata fields.
+- `chunks[]` (text + section_title + page metadata)
