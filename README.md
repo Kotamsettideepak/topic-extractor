@@ -10,6 +10,33 @@ pip install -r requirements.txt
 
 ## Run Extractor Service (Any Port)
 
+Start directly:
+
+```bash
+python main.py
+```
+
+This reads `.env` values:
+- `TOPIC_EXTRACTOR_HOST`
+- `TOPIC_EXTRACTOR_PORT`
+- `TOPIC_EXTRACTOR_RELOAD`
+- `RAG_BACKEND_CALLBACK_BASE_URL` (for async topic job callbacks)
+- `TOPIC_INGEST_INTERNAL_TOKEN` (optional shared secret)
+- `TOPIC_PUSH_BATCH_SIZE` (default `8`)
+- `TOPIC_PUSH_MAX_RETRIES` (default `3`)
+- `TOPIC_PUSH_RETRY_DELAY_SEC` (default `5`)
+- `GEMINI_API_KEY` (optional; enables image-to-text context while chunking)
+- `GEMINI_VISION_MODEL` (optional; default `gemini-2.0-flash`)
+- `TOPIC_IMAGE_MAX_PER_WINDOW` (optional; default `2`)
+- `TOPIC_IMAGE_CONTEXT_MAX_CHARS` (optional; default `240`)
+- `DOCLING_ENABLE_PICTURE_IMAGES` (optional; default `true`)
+- `DOCLING_ENABLE_PICTURE_DESCRIPTION` (optional; default `true`)
+- `DOCLING_ENABLE_PICTURE_CLASSIFICATION` (optional; default `true`)
+- `DOCLING_DISABLE_HEAVY_IMAGE_ENRICHMENT_FOR_LARGE_PDF` (optional; default `true`)
+- `DOCLING_LARGE_PDF_PAGE_THRESHOLD` (optional; default `600`)
+
+You can still run via uvicorn manually:
+
 Use any free port by changing `--port`:
 
 ```bash
@@ -53,3 +80,25 @@ Returns JSON with:
 - `windowing`
 - `total_chunks`
 - `chunks[]` (text + section_title + page metadata)
+
+### `POST /jobs/start` (async push mode)
+Multipart fields:
+- `file` (required)
+- `job_id` (required)
+- `topic_id` (required)
+- `file_id` (optional)
+- `title` (optional)
+- `max_chars` (optional, default `1200`)
+- `overlap_paragraphs` (optional, default `1`)
+- `pages_per_batch` (optional, default `5`)
+- `page_overlap` (optional, default `1`)
+
+Behavior:
+- returns quickly with `202 Accepted`
+- runs extraction in background
+- pushes callbacks to rag-backend:
+  - `/internal/topic-jobs/start`
+  - `/internal/topic-jobs/chunks` (batched)
+  - `/internal/topic-jobs/chunk-failures`
+  - `/internal/topic-jobs/complete`
+  - `/internal/topic-jobs/fail`
