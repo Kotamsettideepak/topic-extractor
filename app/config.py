@@ -10,10 +10,11 @@ if load_dotenv is not None:
 
 CALLBACK_BASE_URL = os.getenv("RAG_BACKEND_CALLBACK_BASE_URL", "http://127.0.0.1:8080/internal/topic-jobs").rstrip("/")
 INTERNAL_TOKEN = os.getenv("TOPIC_INGEST_INTERNAL_TOKEN", "").strip()
-PUSH_BATCH_SIZE = int(os.getenv("TOPIC_PUSH_BATCH_SIZE", "8"))
+PUSH_BATCH_SIZE = int(os.getenv("TOPIC_PUSH_BATCH_SIZE", "64"))
 PUSH_MAX_RETRIES = int(os.getenv("TOPIC_PUSH_MAX_RETRIES", "3"))
 PUSH_RETRY_DELAY_SEC = float(os.getenv("TOPIC_PUSH_RETRY_DELAY_SEC", "5"))
 CALLBACK_TIMEOUT_SEC = float(os.getenv("TOPIC_CALLBACK_TIMEOUT_SEC", "90"))
+RAG_BACKEND_BASE_URL = os.getenv("RAG_BACKEND_BASE_URL", "http://127.0.0.1:8080").rstrip("/")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_VISION_MODEL = os.getenv("GEMINI_VISION_MODEL", "gemini-2.0-flash").strip() or "gemini-2.0-flash"

@@ -22,7 +22,7 @@ This reads `.env` values:
 - `TOPIC_EXTRACTOR_RELOAD`
 - `RAG_BACKEND_CALLBACK_BASE_URL` (for async topic job callbacks)
 - `TOPIC_INGEST_INTERNAL_TOKEN` (optional shared secret)
-- `TOPIC_PUSH_BATCH_SIZE` (default `8`)
+- `TOPIC_PUSH_BATCH_SIZE` (default `64`)
 - `TOPIC_PUSH_MAX_RETRIES` (default `3`)
 - `TOPIC_PUSH_RETRY_DELAY_SEC` (default `5`)
 - `GEMINI_API_KEY` (optional; enables image-to-text context while chunking)
@@ -56,6 +56,12 @@ If you change the port, set `TOPIC_EXTRACTOR_BASE_URL` in `rag-backend/.env` to 
 
 ```bash
 python main.py --file-path "java.pdf" --title "java" --output-file "output.json"
+```
+
+Push directly into rag-backend:
+
+```bash
+python main.py --file-path "java.pdf" --topic-name "Java" --test-mode false
 ```
 
 Optional tuning:
@@ -101,4 +107,3 @@ Behavior:
   - `/internal/topic-jobs/chunks` (batched)
   - `/internal/topic-jobs/chunk-failures`
   - `/internal/topic-jobs/complete`
-  - `/internal/topic-jobs/fail`

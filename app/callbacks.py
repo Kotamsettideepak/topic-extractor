@@ -33,6 +33,15 @@ def post_callback(path: str, payload: dict[str, Any], timeout: float = CALLBACK_
     return False, f"status={resp.status_code} body={resp.text.strip()}"
 
 
+def normalize_chunk_payload(chunk: dict[str, Any]) -> dict[str, Any]:
+    item = dict(chunk)
+    text = str(item.get("text", "")).strip()
+    if not text:
+        text = str(item.get("data", "")).strip()
+    item["text"] = text
+    return item
+
+
 def push_chunk_batch(job_id: str, topic_id: str, file_id: str, file_name: str, batch_index: int, chunks: list[dict[str, Any]]) -> tuple[bool, str]:
     payload = {
         "job_id": job_id,
@@ -74,7 +83,6 @@ def run_async_topic_job(
         },
     )
     if not ok:
-        _ = post_callback("fail", {"job_id": job_id, "topic_id": topic_id, "reason": f"start callback failed: {error}"})
         return
 
     total_chunks = 0
@@ -95,7 +103,9 @@ def run_async_topic_job(
         ):
             if event.get("type") != "chunk":
                 continue
-            chunk = dict(event.get("chunk") or {})
+            chunk = normalize_chunk_payload(dict(event.get("chunk") or {}))
+            if not str(chunk.get("text", "")).strip():
+                continue
             chunk["file_id"] = file_id
             chunk["file_name"] = file_name
             chunk["file_kind"] = "pdf"
@@ -156,4 +166,19 @@ def run_async_topic_job(
             },
         )
     except Exception as exc:
-        _ = post_callback("fail", {"job_id": job_id, "topic_id": topic_id, "reason": str(exc)})
+        _ = post_callback(
+            "chunk-failures",
+            {
+                "job_id": job_id,
+                "topic_id": topic_id,
+                "failed_chunks": [
+                    {
+                        "file_id": file_id,
+                        "chunk_index": -1,
+                        "reason": str(exc),
+                        "attempts": 1,
+                        "payload": "{}",
+                    }
+                ],
+            },
+        )
